@@ -1,10 +1,11 @@
 /* Makalu - copia locale della pagina contenitore (index.html).
-   Serve a una cosa sola: quando si apre il sito (soprattutto dall'icona sulla schermata Home del telefono)
-   la pagina contenitore compare subito dalla copia salvata, anche se in quel momento la rete non risponde;
-   intanto se ne scarica la versione aggiornata, che vale dall'apertura successiva.
+   Dal 06/12/2026 "prima la rete": all'apertura si prende la pagina aggiornata dalla rete; se la rete non risponde
+   entro 3 secondi (o non c'è) si mostra la copia salvata. Così le correzioni al contenitore arrivano subito,
+   e senza rete la pagina compare comunque (con il suo messaggio "non collegato a internet").
    Non tocca nient'altro: le pagine vere (Google Apps Script) passano sempre dalla rete. */
-var COPIA = 'makalu-contenitore-1';
+var COPIA = 'makalu-contenitore-2';
 var PAGINA = './';
+var ATTESA_RETE = 3000;
 
 self.addEventListener('install', function (e) {
   self.skipWaiting();
@@ -24,15 +25,20 @@ self.addEventListener('fetch', function (e) {
   if (u.origin !== self.location.origin) return;
   var radice = new URL(PAGINA, self.registration.scope).pathname;
   if (u.pathname !== radice && u.pathname !== radice + 'index.html') return;
-  e.respondWith(caches.open(COPIA).then(function (c) {
-    return c.match(PAGINA).then(function (salvata) {
-      var rete = fetch(PAGINA, { cache: 'no-cache' }).then(function (risposta) {
-        if (risposta && risposta.ok) c.put(PAGINA, risposta.clone());
-        return risposta;
-      });
-      if (!salvata) return rete;
-      e.waitUntil(rete.catch(function () {}));
-      return salvata;
+  var rete = fetch(PAGINA, { cache: 'no-cache' });
+  var salva = rete.then(function (risposta) {
+    if (risposta && risposta.ok) return caches.open(COPIA).then(function (c) { return c.put(PAGINA, risposta.clone()); });
+  }).catch(function () {});
+  e.waitUntil(salva);
+  var copia = function () { return caches.open(COPIA).then(function (c) { return c.match(PAGINA); }).catch(function () { return null; }); };
+  e.respondWith(new Promise(function (ok) {
+    var fatto = false, da = function (x) { if (!fatto && x) { fatto = true; ok(x); } };
+    rete.then(function (risposta) {
+      if (risposta && risposta.ok) da(risposta.clone());
+      else copia().then(function (s) { da(s || risposta); });
+    }, function () {
+      copia().then(function (s) { da(s || Response.error()); });
     });
-  }).catch(function () { return fetch(r); }));
+    setTimeout(function () { copia().then(function (s) { if (s) da(s); }); }, ATTESA_RETE);
+  }));
 });
