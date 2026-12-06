@@ -14,33 +14,44 @@
 <title>Makalu</title>
 <style>
   html, body { margin: 0; height: 100%; background: #eef1f6; }
-  iframe { position: fixed; inset: 0; width: 100%; height: 100%; border: 0; }
+  iframe { position: fixed; top: 0; left: 0; width: 100%; height: 100%; border: 0; z-index: 0; }
+  iframe.su { z-index: 1; }
   /* schermata di attesa: compare subito, sparisce solo quando la pagina vera avvisa di essere arrivata */
-  #attesa { position: fixed; inset: 0; z-index: 2; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 16px;
-    background: #eef1f6; color: #4a5468; font: 500 15px/1.45 -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; transition: opacity .25s; }
+  #attesa { position: fixed; top: 0; left: 0; right: 0; bottom: 0; z-index: 2; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 16px;
+    background: #eef1f6; color: #4a5468; font: 500 15px/1.45 -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; transition: opacity .25s; text-align: center; padding: 0 24px; }
   #attesa.via { opacity: 0; visibility: hidden; pointer-events: none; transition: opacity .25s, visibility 0s .25s; }
   #attesa .nome { font-weight: 700; font-size: 17px; color: #141a26; }
   #attesa .giro { width: 24px; height: 24px; border-radius: 50%; border: 3px solid #d5dbe4; border-top-color: #3d5fc4; animation: giro .8s linear infinite; }
   @keyframes giro { to { transform: rotate(360deg); } }
-  #lento { display: none; text-align: center; padding: 0 24px; }
-  #lento button { display: block; margin: 12px auto 0; border: 0; border-radius: 12px; padding: 12px 22px; font: inherit; font-weight: 600; background: #3d5fc4; color: #fff; cursor: pointer; }
-  #lento a { display: inline-block; margin-top: 14px; font-size: 13px; color: #6b7588; }
+  #nota { display: none; font-size: 13px; color: #6b7588; max-width: 320px; }
+  #scelte { display: none; flex-direction: column; align-items: center; gap: 10px; }
+  #scelte .b { display: block; min-width: 220px; box-sizing: border-box; border: 0; border-radius: 12px; padding: 12px 22px; font: inherit; font-weight: 600; text-decoration: none; cursor: pointer; }
+  #scelte .pri { background: #3d5fc4; color: #fff; }
+  #scelte .sec { background: #fff; color: #3d5fc4; box-shadow: inset 0 0 0 1.5px #c9d3ee; }
+  #scelte a.pic { font-size: 13px; color: #6b7588; margin-top: 4px; }
+  #diretto1 { display: none; font-size: 13px; color: #3d5fc4; }
 </style>
 </head>
 <body>
 <!--
   Contenitore delle pagine Makalu (Google Apps Script) senza il banner grigio di Google.
   Stesso indirizzo per tutte le pagine, si cambia solo la parte dopo il "?":
-    makalu.html?p=registro          → pagina gestori
-    makalu.html?p=genitori&g=CODICE → pagina genitori di un gruppo
-    makalu.html?p=giovani           → modulo prova giovani (6–16 anni)
-    makalu.html                     → modulo prova adulti
+    ?p=registro          → pagina gestori
+    ?p=genitori&g=CODICE → pagina genitori di un gruppo
+    ?p=giovani           → modulo prova giovani (6–16 anni)
+    (niente)             → modulo prova adulti
 -->
 <div id="attesa">
   <div class="nome">Palestra Makalu</div>
   <div class="giro"></div>
   <div id="msg">Caricamento…</div>
-  <div id="lento">Ci sta mettendo più del solito.<button type="button" id="ricarica">Ricarica</button><a href="#" id="comunque">Mostra comunque la pagina</a></div>
+  <div id="nota"></div>
+  <a id="diretto1" target="_blank" rel="noopener">Apri direttamente</a>
+  <div id="scelte">
+    <button type="button" class="b pri" id="riprova">Riprova</button>
+    <a class="b sec" id="diretto2" target="_blank" rel="noopener">Apri direttamente</a>
+    <a href="#" class="pic" id="comunque">Mostra comunque la pagina</a>
+  </div>
 </div>
 <script>
   var APP = 'https://script.google.com/macros/s/AKfycbwa5XJf2IA04MRSWObb4OKUmOT_FSR5TsyLMKO7HFX_aCJDW-OSh9K2FSxmMANoj-YMWA/exec';
@@ -52,71 +63,164 @@
   var coda = location.search;
   if (!q.has('authuser')) coda += (coda ? '&' : '?') + 'authuser=0';
 
-  var attesa = document.getElementById('attesa'), riquadro = null;
-  var msg = document.getElementById('msg'), lento = document.getElementById('lento');
-  var pronta = false;      // la pagina Makalu ha avvisato di essere arrivata
-  var giro = 0;            // tentativi di caricamento in questo ciclo
-  var orologio = 0;        // scadenza del tentativo in corso
-  var sente = false;       // la pagina Makalu manda il segnale "sono viva" (versioni dal 20/11/2026)
-  var ultimoVivo = 0;      // quando è arrivato l'ultimo "sono viva"
-  var turno = 0;           // controllo al rientro in corso (i vecchi non contano più)
-  var TEMPO_TENTATIVO = 10000, TEMPO_VIVA = 6000;
+  // Come funziona l'attesa (dal 06/12/2026).
+  // Prima, dopo 10 secondi, il caricamento in corso veniva buttato via e rifatto da capo, e "Ricarica" rifaceva tutto:
+  // se Google o la rete ci mettevano più di 10 secondi la pagina non arrivava MAI (dal registro: 4 richieste in 22 s, nessuna finita).
+  // Ora un caricamento in corso non si interrompe mai: dopo un po' se ne avvia un secondo ACCANTO al primo e vince quello
+  // che arriva per primo; "Riprova" aggiunge un tentativo senza togliere gli altri; "Apri direttamente" apre la pagina di Google
+  // in una scheda del browser, senza questo contenitore (via d'uscita sempre disponibile).
+  var T_NOTA = 8000, T_SECONDO = 15000, T_SCELTE = 25000, T_DOPO_CARICATO = 8000, T_VIVA = 6000, MAX_RIQUADRI = 3;
+  var attesa = document.getElementById('attesa'), msg = document.getElementById('msg'), nota = document.getElementById('nota');
+  var scelte = document.getElementById('scelte'), diretto1 = document.getElementById('diretto1');
+  diretto1.href = document.getElementById('diretto2').href = APP + coda;
 
-  // Ogni caricamento usa un riquadro nuovo con un nome mai usato: così il telefono, quando riapre la pagina dopo tanto tempo,
-  // non prova a ripristinare dentro il riquadro quello che c'era la volta prima (il 20/11/2026 dall'icona sull'iPhone
-  // Google aveva risposto ma lo schermo restava bianco).
-  function nuovoRiquadro(indirizzo) {
-    if (riquadro) riquadro.remove();
-    riquadro = document.createElement('iframe');
-    riquadro.id = 'app'; riquadro.title = 'Makalu'; riquadro.name = 'makalu' + Date.now();
-    riquadro.allow = 'clipboard-write; web-share';
-    riquadro.src = indirizzo;
-    document.body.appendChild(riquadro);
+  var riquadri = [];       // tentativi in corso: { f: iframe, n: numero, t: avvio, caricato: ora dell'evento load, vivo: ultimo "sono viva" }
+  var attivo = null;       // il riquadro che si vede (quello che ha avvisato per primo)
+  var pronta = false;      // almeno un riquadro ha avvisato di essere arrivato
+  var sente = false;       // la pagina Makalu manda "sono viva" (versioni dal 20/11/2026)
+  var numero = 0, avvio = Date.now(), timer = [], turno = 0, ripresa = 0, inviati = 0;
+
+  function secondi(t) { return Math.round((Date.now() - (t || avvio)) / 100) / 10; }
+
+  // Piccolo registro dei tempi verso il gestionale (solo tempi e tipo di telefono, nessun dato personale):
+  // serve a capire, se ricapita, dove si ferma il caricamento.
+  function segnala(ev) {
+    if (inviati >= 8) return; inviati++;
+    try {
+      var r = riquadri.length ? riquadri[0] : null, ua = navigator.userAgent || '';
+      var d = { ev: ev, pg: q.get('p') || 'adulti', t: secondi(), n: numero, car: r && r.caricato ? Math.round((r.caricato - r.t) / 100) / 10 : -1,
+        on: navigator.onLine === false ? 0 : 1, sa: (navigator.standalone || (window.matchMedia && matchMedia('(display-mode: standalone)').matches)) ? 1 : 0,
+        vis: document.visibilityState === 'visible' ? 1 : 0, ua: ua.slice(0, 160) };
+      var s = []; for (var k in d) s.push(k + '=' + encodeURIComponent(d[k]));
+      new Image().src = APP + '?p=diag&' + s.join('&') + '&x=' + Date.now();
+    } catch (e) {}
   }
 
-  function togliAttesa() { pronta = true; clearTimeout(orologio); attesa.className = 'via'; }
-
-  // Carica (o ricarica) la pagina Makalu nel riquadro. L'attesa resta finché la pagina non avvisa:
-  // prima spariva comunque dopo 2,5 secondi e, se Google non aveva consegnato la pagina, restava uno schermo bianco
-  // senza modo di uscirne (dall'icona sulla schermata Home non c'è il tasto per ricaricare).
-  function carica() {
-    giro++; pronta = false;
-    attesa.className = ''; lento.style.display = 'none';
-    msg.style.display = ''; msg.textContent = giro > 1 ? 'Sto riprovando…' : 'Caricamento…';
-    clearTimeout(orologio);
-    nuovoRiquadro(APP + coda + (giro > 1 ? '&r=' + Date.now() : ''));
-    orologio = setTimeout(scaduto, TEMPO_TENTATIVO);
+  function nuovoRiquadro() {
+    // al massimo 3 tentativi insieme: se serve, si toglie il più vecchio (mai quello che si vede)
+    while (riquadri.length >= MAX_RIQUADRI) {
+      var via = riquadri[0] === attivo ? riquadri[1] : riquadri[0];
+      togli(via);
+    }
+    numero++;
+    var f = document.createElement('iframe'), r = { f: f, n: numero, t: Date.now(), caricato: 0, vivo: 0 };
+    // nome sempre nuovo: l'iPhone non prova a ripristinare nel riquadro la pagina della volta prima (20/11/2026)
+    f.title = 'Makalu'; f.name = 'makalu' + Date.now() + '_' + numero;
+    f.allow = 'clipboard-write; web-share';
+    f.addEventListener('load', function () {
+      r.caricato = Date.now();
+      // il riquadro ha finito di caricare ma non ha avvisato: probabilmente Google ha mostrato una pagina di errore o di accesso
+      setTimeout(function () { if (!pronta && riquadri.indexOf(r) >= 0 && !r.vivo) { mostraScelte(); segnala('caricato-senza-segnale'); } }, T_DOPO_CARICATO);
+    });
+    f.src = APP + coda + (numero > 1 ? '&r=' + Date.now() : '');
+    document.body.appendChild(f);
+    riquadri.push(r);
+    return r;
   }
-  function scaduto() {
-    if (pronta) return;
-    if (giro < 2) { carica(); return; }                              // un secondo tentativo da solo
-    msg.style.display = 'none'; lento.style.display = 'block';       // poi si offre di ricaricare
+
+  function togli(r) {
+    if (!r) return;
+    var i = riquadri.indexOf(r); if (i >= 0) riquadri.splice(i, 1);
+    if (r.f.parentNode) r.f.parentNode.removeChild(r.f);
+    if (attivo === r) attivo = null;
+  }
+
+  function mostra(r) {
+    // r diventa la pagina visibile; gli altri tentativi non servono più
+    attivo = r;
+    riquadri.slice().forEach(function (x) { if (x !== r) togli(x); });
+    r.f.className = 'su';
+    pronta = true; ripresa = 0;
+    timer.forEach(clearTimeout); timer = [];
+    attesa.className = 'via';
+  }
+
+  function mostraScelte() {
+    msg.textContent = 'Ci sta mettendo più del solito.';
+    nota.style.display = 'block';
+    nota.textContent = navigator.onLine === false ? 'Il telefono non risulta collegato a internet: controlla il Wi-Fi o i dati.'
+      : 'Il caricamento continua intanto. Puoi riprovare o aprire la pagina direttamente nel browser.';
+    diretto1.style.display = 'none';
+    scelte.style.display = 'flex';
+  }
+
+  // Avvio: un tentativo subito; a 8 s una nota e il link diretto; a 15 s un secondo tentativo accanto al primo; a 25 s le scelte.
+  function parti(testo) {
+    pronta = false;
+    attesa.className = ''; scelte.style.display = 'none'; diretto1.style.display = 'none'; nota.style.display = 'none';
+    msg.textContent = testo || 'Caricamento…';
+    timer.forEach(clearTimeout); timer = [];
+    avvio = Date.now();
+    if (navigator.onLine === false) { nota.style.display = 'block'; nota.textContent = 'Il telefono non risulta collegato a internet: appena torna la connessione riprovo da solo.'; segnala('offline'); }
+    nuovoRiquadro();
+    timer.push(setTimeout(function () { if (pronta) return; msg.textContent = 'Ancora un momento…'; diretto1.style.display = 'inline-block'; }, T_NOTA));
+    timer.push(setTimeout(function () { if (pronta) return; nuovoRiquadro(); msg.textContent = 'La rete è lenta, sto ancora caricando…'; segnala('lento'); }, T_SECONDO));
+    timer.push(setTimeout(function () { if (pronta) return; mostraScelte(); segnala('scelte'); }, T_SCELTE));
+  }
+
+  // A chi appartiene un messaggio: la pagina Makalu sta 2-3 riquadri più in basso (Google la annida), si risale fino al nostro.
+  function riquadroDi(fonte) {
+    for (var i = 0; i < riquadri.length; i++) {
+      var w = fonte, k = 0;
+      try {
+        while (w && k < 8) { if (w === riquadri[i].f.contentWindow) return riquadri[i]; if (w === w.parent) break; w = w.parent; k++; }
+      } catch (e) {}
+    }
+    return null;
   }
 
   window.addEventListener('message', function (e) {
-    if (e.data === 'makalu-pronto') togliAttesa();
-    else if (e.data === 'makalu-vivo') { sente = true; ultimoVivo = Date.now(); }
+    if (e.data !== 'makalu-pronto' && e.data !== 'makalu-vivo') return;
+    var r = riquadroDi(e.source);
+    if (!r && riquadri.length === 1) r = riquadri[0];
+    if (e.data === 'makalu-vivo') {
+      sente = true;
+      if (r) r.vivo = Date.now();
+      // al rientro si stava ricaricando, ma la pagina di prima risponde: si tiene quella e si lascia perdere il nuovo tentativo
+      if (ripresa && r && r === attivo) { riquadri.slice().forEach(function (x) { if (x !== attivo) togli(x); }); ripresa = 0; timer.forEach(clearTimeout); timer = []; attesa.className = 'via'; }
+      return;
+    }
+    // provenienza non riconosciuta (non dovrebbe succedere): si mostra il primo tentativo che ha finito di caricare, per non restare fermi
+    if (!r) r = riquadri.filter(function (x) { return x.caricato && x !== attivo; })[0] || null;
+    if (!r) return;
+    if (r === attivo && pronta) return;           // la pagina visibile ha solo ripetuto il segnale
+    if (pronta && attivo && ripresa && attivo.vivo >= ripresa) { togli(r); return; } // la pagina di prima è viva: tiene quella
+    var t = secondi(); mostra(r);
+    if (t > T_NOTA / 1000) segnala('arrivata-tardi');
   });
 
   // Rientro dopo che la pagina è stata in secondo piano (telefono bloccato, altra app): se la pagina Makalu
-  // non dà più segni di vita entro pochi secondi, il riquadro è rimasto vuoto e lo si ricarica.
+  // non dà segni di vita entro pochi secondi, si carica un nuovo tentativo SOTTO quella vecchia (che resta lì finché il nuovo non arriva).
   function controlla() {
-    if (!pronta || !sente) return;
+    if (!pronta || !sente || !attivo) return;
     var mio = ++turno, t0 = Date.now();
     setTimeout(function () {
-      if (mio !== turno || document.visibilityState !== 'visible' || !pronta) return;
-      if (ultimoVivo < t0 - 1500) { giro = 0; carica(); }
-    }, TEMPO_VIVA);
+      if (mio !== turno || document.visibilityState !== 'visible' || !pronta || !attivo) return;
+      if (attivo.vivo < t0 - 1500) { ripresa = Date.now(); segnala('ripresa'); parti('Ricollego la pagina…'); }
+    }, T_VIVA);
   }
   document.addEventListener('visibilitychange', function () { if (document.visibilityState === 'visible') controlla(); else turno++; });
   window.addEventListener('pageshow', function (e) { if (e.persisted) controlla(); });
+  window.addEventListener('online', function () { if (!pronta) { nuovoRiquadro(); msg.textContent = 'Connessione tornata, sto caricando…'; nota.style.display = 'none'; } });
 
-  document.getElementById('ricarica').addEventListener('click', function () { location.reload(); });
-  document.getElementById('comunque').addEventListener('click', function (e) { e.preventDefault(); togliAttesa(); });
+  document.getElementById('riprova').addEventListener('click', function () {
+    segnala('riprova');
+    nuovoRiquadro();                                   // il tentativo di prima continua
+    msg.textContent = 'Sto riprovando…'; scelte.style.display = 'none'; nota.style.display = 'none'; diretto1.style.display = 'inline-block';
+    timer.forEach(clearTimeout); timer = [];
+    timer.push(setTimeout(function () { if (!pronta) mostraScelte(); }, T_SCELTE - T_SECONDO));
+  });
+  diretto1.addEventListener('click', function () { segnala('diretto'); });
+  document.getElementById('diretto2').addEventListener('click', function () { segnala('diretto'); });
+  document.getElementById('comunque').addEventListener('click', function (e) {
+    e.preventDefault(); segnala('comunque');
+    var r = riquadri[riquadri.length - 1]; if (r) r.f.className = 'su';
+    attesa.className = 'via';
+  });
 
-  carica();
+  parti();
 
-  // Copia locale di questa pagina: all'apertura dall'icona compare subito, anche se in quel momento la rete non risponde
+  // Copia locale di questa pagina: se la rete non risponde entro 3 secondi, all'apertura dall'icona compare comunque
   if ('serviceWorker' in navigator) { try { navigator.serviceWorker.register('sw.js').catch(function () {}); } catch (e) {} }
 </script>
 </body>
