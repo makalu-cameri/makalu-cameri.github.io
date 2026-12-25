@@ -23,8 +23,14 @@
     background: #eef1f6; color: #4a5468; font: 500 15px/1.45 -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; transition: opacity .25s; text-align: center; padding: 0 24px; }
   #attesa.via { opacity: 0; visibility: hidden; pointer-events: none; transition: opacity .25s, visibility 0s .25s; }
   #attesa .nome { font-weight: 700; font-size: 17px; color: #141a26; }
-  #attesa .giro { width: 24px; height: 24px; border-radius: 50%; border: 3px solid #d5dbe4; border-top-color: #3d5fc4; animation: giro .8s linear infinite; }
-  @keyframes giro { to { transform: rotate(360deg); } }
+  /* il logo della palestra: un moschettone. Un filo di luce passa sulle montagne, poi la leva arancione si apre e scatta */
+  #attesa .logo { width: 148px; height: auto; overflow: visible; fill: none; stroke-linejoin: round; }
+  #attesa .corpo { stroke: #141a26; stroke-width: 19; }
+  #attesa .luce { stroke: #e67a3c; stroke-width: 7; stroke-linecap: round; stroke-dasharray: 16 200; stroke-dashoffset: 17; opacity: 0; animation: luce 2s ease-in-out infinite; }
+  #attesa .leva { stroke: #e67a3c; stroke-width: 19; transform-origin: 87px 166px; animation: leva 2s infinite; }
+  @keyframes luce { 0% { stroke-dashoffset: 17; opacity: 0; } 8% { opacity: 1; } 50% { opacity: 1; } 58%, 100% { stroke-dashoffset: -100; opacity: 0; } }
+  @keyframes leva { 0%, 56% { transform: rotate(0); animation-timing-function: ease-out; } 74% { transform: rotate(17deg); } 80% { transform: rotate(17deg); animation-timing-function: ease-in; } 88% { transform: rotate(-2deg); } 94%, 100% { transform: rotate(0); } }
+  @media (prefers-reduced-motion: reduce) { #attesa .logo * { animation: none; } }
   #nota { display: none; font-size: 13px; color: #6b7588; max-width: 320px; }
   #scelte { display: none; flex-direction: column; align-items: center; gap: 10px; }
   #scelte .b { display: block; min-width: 220px; box-sizing: border-box; border: 0; border-radius: 12px; padding: 12px 22px; font: inherit; font-weight: 600; text-decoration: none; cursor: pointer; }
@@ -40,8 +46,12 @@
   È la pagina contenitore (index.html) con un indirizzo corto. Il codice sta dopo il "#": non arriva a GitHub.
 -->
 <div id="attesa">
+  <svg class="logo" viewBox="14 78 356 216" aria-hidden="true">
+    <path class="corpo" d="M80 168L65 173L37 212L50 275L78 268L100 248L115 250L158 210L178 210L205 187L235 210L262 222L298 262L312 258L332 275L345 232L346 190L275 105L235 107L208 117"/>
+    <path class="luce" pathLength="100" d="M50 275L78 268L100 248L115 250L158 210L178 210L205 187L235 210L262 222L298 262L312 258L332 275"/>
+    <path class="leva" d="M87 166L213 119"/>
+  </svg>
   <div class="nome">Palestra Makalu</div>
-  <div class="giro"></div>
   <div id="msg">Caricamento…</div>
   <div id="nota"></div>
   <a id="diretto1" target="_blank" rel="noopener">Apri direttamente</a>
